@@ -1,0 +1,6 @@
+{
+  "name": "Cadencia — Hábitos y Calma",
+  "description": "Seguimiento diario, visual y sereno de hábitos que sumas y hábitos que dejas, con estética espaciosa y persistencia local.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

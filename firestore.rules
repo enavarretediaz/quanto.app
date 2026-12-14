@@ -1,0 +1,161 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Hardened Primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidShortId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 64 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidUserAccount(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'activeProfileId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'activeProfileId', 'createdAt', 'updatedAt'])
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && isValidShortId(data.activeProfileId)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProfileSettings(s) {
+      return s is map
+        && s.keys().hasAll(['theme', 'soundEnabled', 'quantumFieldIntensity', 'autoLogHomeChat', 'dailyFreqTarget'])
+        && s.keys().hasOnly(['theme', 'soundEnabled', 'quantumFieldIntensity', 'autoLogHomeChat', 'dailyFreqTarget'])
+        && s.theme in ['dark', 'light']
+        && s.soundEnabled is bool
+        && s.quantumFieldIntensity in ['calm', 'normal', 'intense']
+        && s.autoLogHomeChat is bool
+        && s.dailyFreqTarget is int && s.dailyFreqTarget >= 20 && s.dailyFreqTarget <= 700;
+    }
+
+    function isValidProfile(data, userId, profileId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'name', 'bio', 'focusArea', 'avatarColor', 'avatarSymbol',
+          'settings', 'buildHabits', 'quitHabits', 'vibrationalLog', 'homeChat', 'labChat',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'name', 'bio', 'focusArea', 'avatarColor', 'avatarSymbol',
+          'settings', 'buildHabits', 'quitHabits', 'vibrationalLog', 'homeChat', 'labChat',
+          'chatHistory', 'createdAt', 'updatedAt'
+        ])
+        && isValidShortId(data.id)
+        && data.id == profileId
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.bio is string && data.bio.size() <= 280
+        && data.focusArea is string && data.focusArea.size() <= 80
+        && data.avatarColor in ['sage', 'indigo', 'violet', 'terracotta', 'sky', 'amber', 'cyan']
+        && data.avatarSymbol is string && data.avatarSymbol.size() >= 1 && data.avatarSymbol.size() <= 32
+        && isValidProfileSettings(data.settings)
+        && data.buildHabits is list && data.buildHabits.size() <= 60
+        && (data.buildHabits.size() == 0 || data.buildHabits[0] is map)
+        && data.quitHabits is list && data.quitHabits.size() <= 40
+        && (data.quitHabits.size() == 0 || data.quitHabits[0] is map)
+        && data.vibrationalLog is list && data.vibrationalLog.size() <= 150
+        && (data.vibrationalLog.size() == 0 || data.vibrationalLog[0] is map)
+        && data.homeChat is list && data.homeChat.size() <= 24
+        && (data.homeChat.size() == 0 || data.homeChat[0] is map)
+        && data.labChat is list && data.labChat.size() <= 20
+        && (data.labChat.size() == 0 || data.labChat[0] is map)
+        && (!('chatHistory' in data) || (
+          data.chatHistory is list
+          && data.chatHistory.size() <= 25
+          && (data.chatHistory.size() == 0 || data.chatHistory[0] is map)
+        ))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // 3. User Account (PII strictly owner-private, no list)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserAccount(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserAccount(incoming(), userId)
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'activeProfileId', 'updatedAt'])
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+
+      allow delete: if false;
+
+      // 4. Configurable Online Profiles (Master Gate + Bounded Lists)
+      match /profiles/{profileId} {
+        allow get: if isValidId(userId) && isValidShortId(profileId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId);
+
+        allow create: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidShortId(profileId)
+          && isOwner(userId)
+          && isValidProfile(incoming(), userId, profileId)
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidShortId(profileId)
+          && isOwner(userId)
+          && isValidProfile(incoming(), userId, profileId)
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'bio', 'focusArea', 'avatarColor', 'avatarSymbol',
+            'settings', 'buildHabits', 'quitHabits', 'vibrationalLog',
+            'homeChat', 'labChat', 'chatHistory', 'updatedAt'
+          ])
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time;
+
+        allow delete: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidShortId(profileId)
+          && isOwner(userId);
+      }
+    }
+  }
+}

@@ -1,0 +1,159 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Private user account root document storing identity and active profile pointer.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID matching document ID."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200,
+          "description": "User email address (PII, strictly owner-private)."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "User account display name."
+        },
+        "activeProfileId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Currently selected profile ID."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of account creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last account update."
+        }
+      },
+      "required": ["uid", "email", "displayName", "activeProfileId", "createdAt", "updatedAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Configurable online profile with personal settings, habits, vibrational logs, and conversation history.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Profile identifier matching path ID."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase Auth UID."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Configurable profile name."
+        },
+        "bio": {
+          "type": "string",
+          "maxLength": 280,
+          "description": "Personal intention or profile summary."
+        },
+        "focusArea": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Current life focus area."
+        },
+        "avatarColor": {
+          "type": "string",
+          "enum": ["sage", "indigo", "violet", "terracotta", "sky", "amber", "cyan"],
+          "description": "Accent color token for the profile emblem."
+        },
+        "avatarSymbol": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "description": "Icon key for the profile emblem."
+        },
+        "settings": {
+          "type": "object",
+          "description": "Configurable user preferences (theme, soundEnabled, quantumFieldIntensity, autoLogHomeChat, dailyFreqTarget)."
+        },
+        "buildHabits": {
+          "type": "array",
+          "description": "Bounded list of habits the user is building (max 60)."
+        },
+        "quitHabits": {
+          "type": "array",
+          "description": "Bounded list of habits the user has quit (max 40)."
+        },
+        "vibrationalLog": {
+          "type": "array",
+          "description": "Bounded list of Hawkins vibrational frequency entries (max 150)."
+        },
+        "homeChat": {
+          "type": "array",
+          "description": "Bounded recent Inicio AI conversation turns (max 24)."
+        },
+        "labChat": {
+          "type": "array",
+          "description": "Bounded recent Laboratorio entries (max 20)."
+        },
+        "chatHistory": {
+          "type": "array",
+          "description": "Bounded archived Inicio chat sessions (max 25)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last cloud save."
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "name",
+        "bio",
+        "focusArea",
+        "avatarColor",
+        "avatarSymbol",
+        "settings",
+        "buildHabits",
+        "quitHabits",
+        "vibrationalLog",
+        "homeChat",
+        "labChat",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Owner-private user account document holding email and active profile pointer."
+    },
+    "/users/{userId}/profiles/{profileId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-private configurable profile storing habits, vibrational history, and app settings."
+    }
+  }
+}
